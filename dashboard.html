@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>SkinovaAI — Dashboard</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">SkinovaAI</div>
+      <nav>
+        <a href="#" data-page="onboarding">Onboarding</a>
+        <a href="#" data-page="dashboard">Dashboard</a>
+        <a href="#" data-page="analyzer">Skin Analyzer</a>
+        <a href="#" data-page="routine">My Routine</a>
+        <a href="#" data-page="marketplace">Product Marketplace</a>
+        <a href="#" data-page="kit">Personalized Kit</a>
+        <a href="#" data-page="academy">Skincare Academy</a>
+        <a href="#" data-page="forum">Community Forum</a>
+        <a href="#" data-page="expert">Consult an Expert</a>
+        <a href="#" id="logout">Log out</a>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <div id="page"></div>
+    </main>
+  </div>
+
+<script>
+const BACKEND = "PASTE_YOUR_APPS_SCRIPT_URL_HERE"; // <<--- set your URL
+const user = JSON.parse(localStorage.getItem('skinova_user') || 'null');
+if (!user) location.href = 'index.html';
+
+document.getElementById('logout').addEventListener('click', ()=> {
+  localStorage.removeItem('skinova_user'); location.href='index.html';
+});
+
+function loadPage(name) {
+  const container = document.getElementById('page');
+  if (name === 'onboarding') {
+    container.innerHTML = `
+      <h2>Onboarding — Quick setup</h2>
+      <p>Welcome, ${user.name || user.email} — fill a couple fields.</p>
+      <label>Age <input id="ob_age" type="number" min="12" max="100" /></label><br/>
+      <label>Location <input id="ob_loc" /></label><br/>
+      <label>Primary Concern <input id="ob_conc" /></label><br/>
+      <button id="saveOnb">Save & Continue</button>
+      <p id="onbMsg"></p>
+    `;
+    document.getElementById('saveOnb').onclick = ()=>{
+      document.getElementById('onbMsg').innerText = 'Saved locally (future: sync to backend).';
+      // quick local save — in future call BACKEND?action=save_onboarding...
+      localStorage.setItem('skinova_onboarding', JSON.stringify({
+        age: document.getElementById('ob_age').value,
+        location: document.getElementById('ob_loc').value,
+        concerns: document.getElementById('ob_conc').value
+      }));
+    };
+  }
+
+  else if (name === 'dashboard') {
+    container.innerHTML = `
+      <h2>Dashboard</h2>
+      <p>Hello <strong>${user.name || user.email}</strong></p>
+      <div id="dash_stats">
+        <p>Skin score: <span id="dash_score">—</span></p>
+        <p>Recent analyses: <span id="dash_recent">—</span></p>
+      </div>
+    `;
+    // fetch last analyses
+    fetch(`${BACKEND}?action=get_analyses`).then(r=>r.json()).then(d=>{
+      if (d.status==='ok' && d.analyses && d.analyses.length>0) {
+        const mine = d.analyses.filter(x=>x.email===user.email);
+        document.getElementById('dash_recent').innerText = mine.length ? `${mine.length} saved` : 'No saved analyses';
+        document.getElementById('dash_score').innerText = mine.length ? mine[mine.length-1].score : '—';
+      } else {
+        document.getElementById('dash_recent').innerText = 'No saved analyses';
+        document.getElementById('dash_score').innerText = '—';
+      }
+    }).catch(()=>{ document.getElementById('dash_score').innerText='—';});
+  }
+
+  else if (name === 'analyzer') {
+    container.innerHTML = `
+      <h2>Skin Analyzer</h2>
+      <input id="photo" type="file" accept="image/*"><br/>
+      <img id="preview" style="max-width:260px;display:block;margin:10px 0"/>
+
+      <h4>Lifestyle</h4>
+      <label>Sleep hours: <input id="sleep" type="range" min="0" max="12" value="7" /></label><span id="sleep_v">7</span><br/>
+      <label>Water (L/day): <input id="water" type="number" min="0" max="6" step="0.1" value="2" /></label><br/>
+      <label>Stress (1-10): <input id="stress" type="range" min="1" max="10" value="5" /></label><span id="stress_v">5</span><br/>
+      <label>Diet (1-10): <input id="diet" type="range" min="1" max="10" value="7" /></label><span id="diet_v">7</span><br/>
+      <label>Exercise? <select id="exercise"><option>Yes</option><option>No</option></select></label><br/>
+      <label>Skin type <select id="stype"><option>Normal</option><option>Dry</option><option>Oily</option><option>Combination</option><option>Sensitive</option></select></label><br/>
+      <button id="analyzeBtn">Analyze</button>
+
+      <div id="analysisResult"></div>
+    `;
+
+    const preview = document.getElementById('preview');
+    document.getElementById('photo').addEventListener('change', (ev)=>{
+      const f = ev.target.files[0];
+      if(!f) return;
+      const reader = new FileReader();
+      reader.onload = function(evt){ preview.src = evt.target.result; };
+      reader.readAsDataURL(f);
+    });
+
+    ['sleep','stress','diet'].forEach(id=>{
+      document.getElementById(id).addEventListener('input', ()=> {
+        document.getElementById(id+'_v').innerText = document.getElementById(id).value;
+      });
+    });
+
+    document.getElementById('analyzeBtn').onclick = ()=>{
+      // simple client-side scoring algorithm (placeholder for real AI)
+      const sleep = Number(document.getElementById('sleep').value);
+      const water = Number(document.getElementById('water').value);
+      const stress = Number(document.getElementById('stress').value);
+      const diet = Number(document.getElementById('diet').value);
+      const exercise = document.getElementById('exercise').value;
+      const stype = document.getElementById('stype').value;
+
+      var score = (sleep/12 + Math.min(water,3)/3 + diet/10 + (10-stress)/10) * 25; // scale approx to 100
+      if (exercise === 'Yes') score += 5;
+      if (stype === 'Oily') score -= 4;
+      if (score < 0) score = 0;
+      if (score > 100) score = 100;
+      var future = Math.min(100, score + (exercise==='Yes'?6:2));
+
+      const details = JSON.stringify({sleep,water,stress,diet,exercise,stype});
+      document.getElementById('analysisResult').innerHTML = `
+        <h3>Result</h3>
+        <p>Skin Type (estimated): <strong>${stype}</strong></p>
+        <p>Score: <strong>${score.toFixed(1)}</strong> | Future: <strong>${future.toFixed(1)}</strong></p>
+        <h4>Recommendations</h4>
+        <ul>
+          <li>Drink 2-3L water daily</li>
+          <li>Sleep 7-8 hours</li>
+          <li>Use sunscreen</li>
+          <li>Reduce stress via meditation</li>
+        </ul>
+      `;
+
+      // save analysis to backend
+      var body = new URLSearchParams();
+      body.append('action','save_analysis');
+      body.append('email', user.email);
+      body.append('score', score.toFixed(1));
+      body.append('future_score', future.toFixed(1));
+      body.append('skin_type', stype);
+      body.append('details', details);
+      fetch(BACKEND, {
+        method: 'POST',
+        headers: {'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},
+        body: body.toString()
+      }).then(r=>r.json()).then(d=>{
+        console.log('saved analysis', d);
+      }).catch(err => console.warn('save analysis error', err));
+    };
+
+  }
+
+  else if (name === 'routine') {
+    container.innerHTML = `
+      <h2>My Routine</h2>
+      <p>Mark the tasks done today to track consistency.</p>
+      <div id="tasks"></div>
+      <button id="saveRoutine">Save routine</button>
+      <p id="routineMsg"></p>
+    `;
+    const tasks = [
+      "Cleanse morning", "Vitamin C serum", "Sunscreen", "Drink 2L water", "Exercise",
+      "Cleanse night", "Double-cleanse", "Night serum", "Moisturize", "7+ hours sleep"
+    ];
+    const tdiv = document.getElementById('tasks');
+    tasks.forEach((t,i) => {
+      const id = 'task_'+i;
+      const checked = JSON.parse(localStorage.getItem(id) || 'false');
+      tdiv.innerHTML += `<label><input type="checkbox" id="${id}" ${checked?'checked':''}/> ${t}</label><br/>`;
+    });
+    document.getElementById('saveRoutine').onclick = ()=>{
+      let score = 0;
+      tasks.forEach((t,i)=> {
+        const id='task_'+i;
+        const val = document.getElementById(id).checked;
+        localStorage.setItem(id, JSON.stringify(val));
+        if (val) score += 10;
+      });
+      document.getElementById('routineMsg').innerText = 'Saved. Score: '+score;
+    };
+  }
+
+  else if (name === 'marketplace') {
+    container.innerHTML = `<h2>Product Marketplace</h2><div id="products">Loading...</div>`;
+    fetch(`${BACKEND}?action=get_products`).then(r=>r.json()).then(d=>{
+      if (d.status==='ok') {
+        var html = '';
+        d.products.forEach(p=>{
+          html += `<div class="prod"><h4>${p.title} - ₹${p.price}</h4><p>${p.desc}</p>
+                    <a target="_blank" href="${p.link}">Buy / Read</a></div>`;
+        });
+        document.getElementById('products').innerHTML = html;
+      } else document.getElementById('products').innerText = 'No products';
+    }).catch(()=> document.getElementById('products').innerText = 'Error fetching products');
+  }
+
+  else if (name === 'kit') {
+    container.innerHTML = `<h2>Personalized Kit (Premium)</h2><p>Coming soon - human-in-the-loop curated kits.</p>`;
+  }
+
+  else if (name === 'academy') {
+    container.innerHTML = `<h2>Skincare Academy</h2><p>Short lessons + articles (coming soon)</p>`;
+  }
+
+  else if (name === 'forum') {
+    container.innerHTML = `
+      <h2>Community Forum</h2>
+      <div id="posts">Loading posts...</div>
+      <hr/>
+      <h4>Post a message</h4>
+      <textarea id="postMsg" rows="3" style="width:100%"></textarea><br/>
+      <button id="postBtn">Post</button>
+      <p id="postInfo"></p>
+    `;
+    function loadPosts(){
+      fetch(`${BACKEND}?action=get_posts`).then(r=>r.json()).then(d=>{
+        if (d.status==='ok') {
+          let html = '';
+          d.posts.reverse().forEach(p => {
+            html += `<div class="post"><b>${p.name}</b> <small>${p.created}</small><p>${p.message}</p></div>`;
+          });
+          document.getElementById('posts').innerHTML = html;
+        } else document.getElementById('posts').innerText = 'No posts';
+      }).catch(()=> document.getElementById('posts').innerText = 'Error loading posts');
+    }
+    loadPosts();
+
+    document.getElementById('postBtn').onclick = ()=>{
+      const message = document.getElementById('postMsg').value.trim();
+      if (!message) return;
+      var b = new URLSearchParams();
+      b.append('action','add_post');
+      b.append('name', user.name || user.email);
+      b.append('email', user.email);
+      b.append('message', message);
+      fetch(BACKEND, { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}, body: b.toString() })
+      .then(r=>r.json()).then(d=>{
+        document.getElementById('postInfo').innerText = 'Posted!';
+        document.getElementById('postMsg').value = '';
+        loadPosts();
+      }).catch(()=> document.getElementById('postInfo').innerText = 'Error posting');
+    };
+  }
+
+  else if (name === 'expert') {
+    container.innerHTML = `<h2>Consult an Expert</h2><p>Book a consult (coming soon)</p>`;
+  }
+
+  else {
+    container.innerHTML = `<h2>${name}</h2><p>Coming soon...</p>`;
+  }
+}
+
+document.querySelectorAll('.sidebar a[data-page]').forEach(a=>{
+  a.addEventListener('click', (ev)=>{
+    ev.preventDefault();
+    const p = a.getAttribute('data-page');
+    loadPage(p);
+  });
+});
+
+// open dashboard by default
+loadPage('dashboard');
+</script>
+</body>
+</html>
