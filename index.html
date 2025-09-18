@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>SkinovaAI — Login / Register</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="center-wrap">
+    <div class="card">
+      <h2>Welcome to <span class="brand">SkinovaAI</span></h2>
+
+      <div id="form-area">
+        <input id="name" placeholder="Full name" />
+        <input id="email" placeholder="Email" />
+        <input id="password" placeholder="Password" type="password" />
+        <div class="row">
+          <button id="createBtn">Create account</button>
+          <button id="loginBtn" class="link">Login</button>
+        </div>
+        <p id="msg" class="msg"></p>
+      </div>
+
+      <p class="small">By signing up you agree to the Beta Terms. This is a demo backend (Google Sheets).</p>
+    </div>
+  </div>
+
+  <script>
+    const BACKEND = "PASTE_YOUR_APPS_SCRIPT_URL_HERE"; // <<----- set your Apps Script URL
+
+    function showMsg(text, ok) {
+      var el = document.getElementById('msg');
+      el.innerText = text;
+      el.style.color = ok ? 'green' : 'crimson';
+    }
+
+    document.getElementById('createBtn').addEventListener('click', function(){
+      var name = document.getElementById('name').value.trim();
+      var email = document.getElementById('email').value.trim();
+      var password = document.getElementById('password').value.trim();
+      if (!name||!email||!password) { showMsg('Fill all fields', false); return; }
+
+      var body = new URLSearchParams();
+      body.append('action','register');
+      body.append('name', name);
+      body.append('email', email);
+      body.append('password', password);
+
+      fetch(BACKEND, {
+        method: 'POST',
+        headers: {'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},
+        body: body.toString()
+      })
+      .then(r => r.json())
+      .then(data => {
+        if (data.status === 'ok') {
+          showMsg('Registered! Redirecting...', true);
+          localStorage.setItem('skinova_user', JSON.stringify({email: email, name: name}));
+          setTimeout(()=> location.href = 'dashboard.html', 900);
+        } else {
+          showMsg(data.message || 'Error', false);
+        }
+      })
+      .catch(err => {
+        console.error(err);
+        showMsg('Network error. Check Apps Script deployment & permissions.', false);
+      });
+    });
+
+    document.getElementById('loginBtn').addEventListener('click', function(){
+      var email = document.getElementById('email').value.trim();
+      var password = document.getElementById('password').value.trim();
+      if (!email||!password) { showMsg('Enter email & password', false); return; }
+
+      var url = `${BACKEND}?action=login&email=${encodeURIComponent(email)}&password=${encodeURIComponent(password)}`;
+      fetch(url)
+      .then(r => r.json())
+      .then(data => {
+        if (data.status === 'ok') {
+          localStorage.setItem('skinova_user', JSON.stringify({email: email, name: data.name||''}));
+          showMsg('Login success!', true);
+          setTimeout(()=> location.href = 'dashboard.html', 600);
+        } else {
+          showMsg('Invalid login', false);
+        }
+      })
+      .catch(err => {
+        console.error(err);
+        showMsg('Network error. Check Apps Script deployment & permissions.', false);
+      })
+    });
+  </script>
+</body>
+</html>
